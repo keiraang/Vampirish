@@ -122,3 +122,11 @@ button:focus-visible,.w:focus-visible{outline:2px dashed var(--blood);outline-of
 
 /* A past panel replayed from a floating keyword: washed-out colour (but the reds stay red), so it reads as a memory rather than the current panel */
 #cv.past{filter:url(#pastWash)}
+
+/* ---------- The poem block ----------
+   One fixed spot (.pcell) per panel. Reading order runs down the left column, then the right.
+   A clicked shelf slot sends its words to its own spot, so the whole poem can be laid out and read at once. */
+.poem{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(var(--rows,7),auto);grid-auto-flow:column;gap:10px clamp(16px,4vw,48px);max-width:1240px;margin:36px auto 0;position:relative;z-index:1}
+.pcell{position:relative;min-height:84px;padding:8px;border:1px dashed rgba(51,65,94,.5);border-radius:2px}
+.pcell::before{content:attr(data-n);position:absolute;right:8px;top:4px;font:italic 12px var(--ui);color:var(--faint)}
+@media (max-width:760px){.poem{grid-template-columns:minmax(0,1fr);grid-template-rows:none;grid-auto-flow:row}}

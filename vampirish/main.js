@@ -459,12 +459,13 @@ again.addEventListener('click', () => {
 });
 
 // ---------- 5. Clicking a finished panel: the floating words ----------
-/* Click a finished panel: its words come out in reading order, hold together for a moment,
-   then drift apart behind the page, bumping into walls and into each other.
+/* Click a finished panel: its words fly from the shelf slot to that panel's own fixed spot in the poem block
+   (below the picture), hold there for a moment, then all but the keyword fade and the keyword drifts behind the page,
+   bumping into walls and into other keywords.
    Clicking the same panel again fades its old words and sends out a fresh set in the same click.
 
    Each click creates a "group" (all the words of one panel). A group goes through three phases:
-     'in'    each word flies from the shelf slot to its place in the line, one after another
+     'in'    each word flies from the shelf slot to its place in the poem, one after another
      'hold'  the finished line sits together, bright, for 1.7 s
      'drift' the other words fade away; the keyword moves behind the page, dims, and wanders, bouncing off walls and each other */
 const groups = new Map();            // panel number -> its group of words
@@ -493,29 +494,29 @@ function put(b, s = 1) {
   b.el.style.transform = `translate3d(${(b.x - b.w / 2).toFixed(1)}px,${(b.y - b.h / 2).toFixed(1)}px,0) rotate(${b.rot.toFixed(2)}deg) scale(${s})`;
 }
 
-// Pick where the assembled line should appear: try 60 random spots and keep the one that
-// covers the big picture, the shelf and the poem text the least, so it stays readable.
-function placeSpot(gw, gh) {
-  const W = innerWidth, H = innerHeight, pad = 12;
-  const avoid = [[panel, 1], [shelf, 1], [lines, .3]].map(([e, k]) => [e.getBoundingClientRect(), k]).filter(([r]) => r.width > 0);   // [thing to avoid, how much it matters]
-  let best = { x: W / 2, y: H / 2 }, bo = Infinity;
-  for (let k = 0; k < 60; k++) {
-    const x = gw / 2 + 20 + Math.random() * Math.max(0, W - gw - 40), y = gh / 2 + 20 + Math.random() * Math.max(0, H - gh - 40);
-    const L = x - gw / 2 - pad, R = x + gw / 2 + pad, T = y - gh / 2 - pad, B = y + gh / 2 + pad;
-    let o = 0;   // how much this spot overlaps the things to avoid
-    for (const [r, wt] of avoid) o += wt * Math.max(0, Math.min(R, r.right) - Math.max(L, r.left)) * Math.max(0, Math.min(B, r.bottom) - Math.max(T, r.top));
-    if (o < bo) { bo = o; best = { x, y }; if (o === 0) break; }
-  }
-  return best;
+// The fixed poem block: one empty spot per panel, in poem order (down the left column, then the right).
+// A panel's words always land in its own spot, so with every panel clicked the whole poem reads top to bottom.
+const POEM_PAD = 8;                                   // the spot's inner padding in px (matches .pcell in the CSS)
+$('#poem').style.setProperty('--rows', Math.ceil(PANELS.length / 2));   // two columns, as many rows as it takes
+const poemCells = PANELS.map((_, i) => {
+  const d = document.createElement('div'); d.className = 'pcell'; d.dataset.n = i + 1; $('#poem').append(d); return d;
+});
+// Recompute where a group's words rest, from where its poem spot is on screen right now (so scrolling and resizing are followed).
+function layoutGroup(G) {
+  const r = G.cell.getBoundingClientRect();
+  G.cx = r.left + POEM_PAD + G.gw / 2; G.cy = r.top + r.height / 2;
+  G.all.forEach(b => { b.tx = r.left + POEM_PAD + b.rx; b.ty = G.cy + b.ry; });
 }
 
 // A shelf slot was clicked: make this panel's words.
 function exude(i, slotEl) {
   if (!slots[i].on) return;
   if (groups.has(i)) removeGroup(i);                  // every click swaps this panel's old words for a fresh set
-  const r = slotEl.getBoundingClientRect(), ox = r.left + r.width / 2, oy = r.top + r.height / 2, W = innerWidth;   // ox, oy = the slot's centre, where the words start
-  let size = Math.max(17, Math.min(28, W * 0.0185)) * (0.92 + Math.random() * 0.16);   // font size: scales with screen width, a little random per click
-  const G = { i, rows: [], all: [], phase: 'in', t0: performance.now() / 1000, ox, oy, cx: 0, cy: 0, tHold: 0 };
+  const cell = poemCells[i];                          // this panel's own fixed spot in the poem block below the picture
+  cell.scrollIntoView({ behavior: REDUCED ? 'auto' : 'smooth', block: 'nearest' });   // bring it into view if it is off screen
+  const r = slotEl.getBoundingClientRect(), ox = r.left + r.width / 2, oy = r.top + r.height / 2;   // ox, oy = the slot's centre, where the words start
+  let size = Math.max(14, Math.min(22, innerWidth * 0.014)) * (0.96 + Math.random() * 0.08);   // font size: scales a little with screen width
+  const G = { i, cell, rows: [], all: [], phase: 'in', t0: performance.now() / 1000, ox, oy, cx: 0, cy: 0, gw: 0, tHold: 0 };
   // One element per word of the panel's full text (the lines before AND after the drag), kept in rows
   PANELS[i].t.concat(PANELS[i].rest || []).forEach(txt => {
     const row = txt.split(' ').map(wd => {
@@ -523,9 +524,10 @@ function exude(i, slotEl) {
       el.className = 'fw in wob'; el.textContent = wd; el.style.opacity = 0;
       fx.append(el);
       // Each word's "body": position (x,y), target spot (tx,ty), velocity (vx,vy), size (w,h), hitbox half-sizes (hw,hh), speed (s0), tilt (rot)
+      // rx, ry = where the word rests, measured from the left edge / vertical middle of its poem spot
       const isKey = !G.hasKey && norm(wd) === norm(PANELS[i].key);   // the keyword (first match only)
       if (isKey) G.hasKey = true;
-      const b = { el, isKey, g: G, x: ox, y: oy, tx: 0, ty: 0, vx: 0, vy: 0, w: 0, h: 0, hw: 0, hh: 0, s0: 0, rot: 0, rt: 0, t1: 0, idx: G.all.length, ph: 'in', ph0: Math.random() * TAU };
+      const b = { el, isKey, g: G, x: ox, y: oy, tx: 0, ty: 0, rx: 0, ry: 0, vx: 0, vy: 0, w: 0, h: 0, hw: 0, hh: 0, s0: 0, rot: 0, rt: 0, t1: 0, idx: G.all.length, ph: 'in', ph0: Math.random() * TAU };
       G.all.push(b); return b;
     });
     G.rows.push(row);
@@ -542,14 +544,15 @@ function exude(i, slotEl) {
     return { gap, lh: size * 1.4, gw };
   };
   let L = measure();
-  if (L.gw > W - 40) { size *= (W - 40) / L.gw; L = measure(); }   // too wide for the screen: shrink to fit
-  const c = placeSpot(L.gw, G.rows.length * L.lh);
-  G.cx = c.x; G.cy = c.y;
-  // Work out each word's resting place so the rows read as centred lines
+  const room = cell.clientWidth - 2 * POEM_PAD;
+  if (L.gw > room) { size *= room / L.gw * .99; L = measure(); }   // too wide for its spot: shrink to fit
+  G.gw = L.gw;
+  // Work out each word's resting place: rows read left-aligned, stacked around the spot's middle
   G.rows.forEach((row, rr) => {
-    let x = -(row.reduce((a, b) => a + b.w, 0) + L.gap * (row.length - 1)) / 2;
-    row.forEach(b => { b.tx = c.x + x + b.w / 2; b.ty = c.y + (rr - (G.rows.length - 1) / 2) * L.lh; x += b.w + L.gap; put(b, .3); });
+    let x = 0;
+    row.forEach(b => { b.rx = x + b.w / 2; b.ry = (rr - (G.rows.length - 1) / 2) * L.lh; x += b.w + L.gap; });
   });
+  layoutGroup(G); G.all.forEach(b => put(b, .3));
   groups.set(i, G);
 }
 
@@ -604,6 +607,7 @@ function stepWords(now, dt) {
   /* appear in order, hold, then release */
   groups.forEach(G => {
     const age = now - G.t0;
+    if (G.phase !== 'drift') layoutGroup(G);                          // follow the poem spot (it moves if the page scrolls or resizes)
     if (G.phase === 'in') {
       G.all.forEach(b => {
         const p = c01((age - b.idx * STAG) / DUR), e = ease(p);      // p = how far along this word's flight is (0..1); later words start later
@@ -614,7 +618,10 @@ function stepWords(now, dt) {
         G.phase = 'hold'; G.tHold = now;
         G.all.forEach(b => { b.x = b.tx; b.y = b.ty; b.el.classList.remove('in'); b.el.style.opacity = ''; put(b); });
       }
-    } else if (G.phase === 'hold' && now - G.tHold > HOLD) toDrift(G, now);
+    } else if (G.phase === 'hold') {
+      G.all.forEach(b => { b.x = b.tx; b.y = b.ty; put(b); });
+      if (now - G.tHold > HOLD) toDrift(G, now);
+    }
   });
 
   // --- Drifting: move each word and bounce it off the screen edges ---
