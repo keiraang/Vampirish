@@ -302,7 +302,7 @@ for (let i = 0; i < N; i++) {
 // ---------- 2. Showing a panel's line(s) ----------
 // Put the panel's text on the right, one clickable <span> per word.
 function loadPanel(i) {
-  cur = i; mode = 'idle'; misses = 0;
+  cur = i; mode = 'idle'; misses = 0; replay = null;
   const P = PANELS[i];
   lines.textContent = '';
   P.t.forEach(txt => {
@@ -399,7 +399,7 @@ function wrong(d) {
 
 // Right word: start the story.
 function success(d) {
-  mode = 'story'; storyT0 = performance.now() / 1000;    // the drawing loop (section 6) now plays the animation from this moment
+  mode = 'story'; replay = null; storyT0 = performance.now() / 1000;    // the drawing loop (section 6) now plays the animation from this moment
   lines.classList.add('done');
   lines.querySelectorAll('.w').forEach(x => { x.classList.remove('lifted', 'hint'); x.removeAttribute('tabindex'); });
   d.w.classList.add('key');                               // the keyword turns red
@@ -472,6 +472,21 @@ const bodies = [];                   // every word that is currently drifting (t
 const HOLD = 1.7, DUR = 0.95, STAG = 0.15;   // hold time, each word's flight time, delay between words (seconds)
 const REDUCED = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);   // person asked their device for less motion
 let mouse = null, hoverB = null;     // pointer position, and the word currently hovered
+let replay = null;                   // set while a floating keyword's animation is playing in the main picture: { i: panel number, t0: start time in seconds }
+
+// Pressing a floating keyword plays its panel's animation once in the main picture, then the current panel comes back.
+// (The words sit behind the page and never receive clicks themselves, so we test the pointer position against them.)
+window.addEventListener('pointerdown', e => {
+  if (drag || mode === 'over' || e.target.closest('.panel,.slot,.again,.w,.flyer')) return;
+  let hit = null, bd = 1e12;
+  for (const b of bodies) {
+    const dx = Math.abs(e.clientX - b.x), dy = Math.abs(e.clientY - b.y);
+    if (dx <= b.w / 2 && dy <= b.h / 2 && dx * dx + dy * dy < bd) { bd = dx * dx + dy * dy; hit = b; }
+  }
+  if (!hit) return;
+  replay = { i: hit.g.i, t0: performance.now() / 1000 };
+  panel.classList.remove('flash'); void panel.offsetWidth; panel.classList.add('flash');   // the same white ripple as a correct drop
+});
 
 // Place a word on screen: position (its centre is b.x, b.y), tilt, and size.
 function put(b, s = 1) {
@@ -565,7 +580,7 @@ function removeGroup(i) {
   groups.delete(i);
   G.all.forEach(b => {
     const k = bodies.indexOf(b); if (k >= 0) bodies.splice(k, 1);
-    if (hoverB === b) hoverB = null;
+    if (hoverB === b) { hoverB = null; document.body.style.cursor = ''; }
     b.ph = 'gone';
     b.el.classList.remove('hov', 'in'); b.el.style.opacity = '';
     b.el.classList.add('gone');                       // CSS fades it over about a second
@@ -647,6 +662,7 @@ function stepWords(now, dt) {
     if (hoverB) hoverB.el.classList.remove('hov');
     if (hit) hit.el.classList.add('hov');             // CSS makes it bright and thick
     hoverB = hit;
+    document.body.style.cursor = hit ? 'pointer' : '';   // a pressable keyword shows the hand cursor
   }
   for (const b of bodies) put(b);                     // finally, move every word on screen to its new position
 }
@@ -663,9 +679,15 @@ function tick(ms) {
   const t = ms / 1000;
   if (!document.hidden) {                                // don't draw while the tab is hidden
     if (mode !== 'over') {                             /* redraw only when the picture changes */
-      const A = animOf(cur), story = mode === 'story', ts = story ? t - storyT0 : t;   // ts = seconds into the story
-      const k = cur + ':' + (story ? animIdx(A, ts * 1000) : A.seq[0].k);
-      if (k !== mainKey && drawPanel(sc, 800, cur, ts, story ? 1 : 0)) mainKey = k;
+      let pi = cur, A = animOf(cur), story = mode === 'story', ts = story ? t - storyT0 : t;   // pi = which panel is drawn; ts = seconds into the story
+      if (replay) {                                      // a floating keyword was pressed: show that panel's animation once, then go back
+        const el = t - replay.t0, RA = animOf(replay.i);
+        if (el * 1000 >= RA.total) { replay = null; mainKey = ''; }          // finished: the current panel is redrawn next
+        else { pi = replay.i; A = RA; story = true; ts = el; }
+      }
+      cv.classList.toggle('past', !!replay);              // a replayed (past) panel is shown desaturated, so it can't be mistaken for the current one
+      const k = pi + ':' + (story ? animIdx(A, ts * 1000) : A.seq[0].k);
+      if (k !== mainKey && drawPanel(sc, 800, pi, ts, story ? 1 : 0)) mainKey = k;
     }
     // Finished shelf slots loop their animation forever. Each is offset by 0.43 s per slot so they don't all move in sync.
     slots.forEach((s, i) => {

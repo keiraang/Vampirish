@@ -119,3 +119,6 @@ button:focus-visible,.w:focus-visible{outline:2px dashed var(--blood);outline-of
   .tip.show{animation:tipbob 1.6s ease-in-out infinite}
   @keyframes tipbob{50%{margin-top:5px}}
 }
+
+/* A past panel replayed from a floating keyword: washed-out colour (but the reds stay red), so it reads as a memory rather than the current panel */
+#cv.past{filter:url(#pastWash)}
