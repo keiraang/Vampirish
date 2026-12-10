@@ -1,7 +1,7 @@
 /* =====================================================================
    LOOK AND LAYOUT
    =====================================================================
-   Layout: 21 slots across the top (the shelf). Below it, a square drawing panel
+   Layout: 14 slots across the top (the shelf). Below it, a square drawing panel
    on the left and the current lines of the poem on the right. */
 
 /* ---------- Colours and fonts ----------
@@ -40,8 +40,8 @@ h1 span{color:var(--blood)}   /* the "ish" in Vampirish is red */
 /* Keyboard focus ring (shown only when tabbing with a keyboard) */
 button:focus-visible,.w:focus-visible{outline:2px dashed var(--blood);outline-offset:4px}
 
-/* ---------- The shelf: a row of 21 slots along the top ---------- */
-#shelf{display:grid;grid-template-columns:repeat(11,minmax(0,1fr));gap:8px;max-width:1040px;margin:0 auto 30px;position:relative;z-index:3}
+/* ---------- The shelf: two rows of 7 slots along the top ---------- */
+#shelf{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;max-width:720px;margin:0 auto 30px;position:relative;z-index:3}
 /* An empty slot: a solid outline with its number */
 .slot{position:relative;aspect-ratio:1;padding:0;margin:0;border:1px solid var(--edge);background:none;border-radius:2px;color:var(--dim);font:italic 13px var(--ui);cursor:default;transition:transform .22s cubic-bezier(.3,1.4,.5,1),box-shadow .22s,border-color .22s}
 .slot canvas{position:absolute;inset:0;width:100%;height:100%;display:none}   /* the little picture is hidden until the slot is filled */
@@ -100,9 +100,8 @@ button:focus-visible,.w:focus-visible{outline:2px dashed var(--blood);outline-of
 .fw.gone,.fw.dim.gone{opacity:0;transition:opacity 1.1s}                                      /* removed: fades out */
 
 /* ---------- Smaller screens ---------- */
-@media (max-width:900px){#shelf{grid-template-columns:repeat(8,minmax(0,1fr))}}                                         /* fewer slots per row */
 @media (max-width:760px){.stage{grid-template-columns:minmax(0,1fr);gap:22px}.panel{width:min(100%,460px);margin:0 auto}}   /* poem moves below the picture */
-@media (max-width:540px){#shelf{grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}}
+@media (max-width:540px){#shelf{gap:6px}}
 /* If someone's device is set to "reduce motion": the jiggle stops changing and the flash/slide-in are off */
 @media (prefers-reduced-motion:reduce){.wob{filter:url(#wobStill)}.panel.flash,.lines.enter{animation:none}}
 /* make the HTML "hidden" attribute always win */
