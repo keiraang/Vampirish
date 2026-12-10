@@ -64,7 +64,7 @@ button:focus-visible,.w:focus-visible{outline:2px dashed var(--blood);outline-of
 .lines{font:400 clamp(20px,2.3vw,34px)/1.6 var(--type);min-width:0}
 .lines.enter{animation:enter .6s ease-out}                  /* slides in when a new panel loads */
 @keyframes enter{from{opacity:0;transform:translateX(18px)}to{opacity:1;transform:none}}
-.line{display:block}
+.line{display:block;white-space:nowrap}   /* a line of the poem never wraps: main.js shrinks the font until the longest line fits */
 .line.rest{padding-left:2ch}                                /* the revealed line is indented, like the continuation lines in the poem */
 .line.rest .w{opacity:0;animation:wIn .6s ease-out forwards;animation-delay:calc(var(--k) * 170ms + .25s)}   /* each word fades in a beat after the last */
 @keyframes wIn{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}
@@ -77,7 +77,6 @@ button:focus-visible,.w:focus-visible{outline:2px dashed var(--blood);outline-of
 .lines.done{color:var(--bone)}
 .lines.done .w{color:var(--bone);cursor:default;transform:none}
 .lines.done .w.key{color:var(--blood)}
-.note{font:italic 16px var(--ui);color:var(--dim);margin:22px 0 0;transition:opacity .4s}   /* the "drag the word..." hint */
 .ghost{position:fixed;z-index:50;pointer-events:none;font:400 1em/1.6 var(--type);color:var(--lit);-webkit-text-stroke-width:.7px;text-shadow:0 0 22px var(--blood);white-space:nowrap}   /* the copy of the word that follows your pointer */
 .flyer{position:fixed;z-index:40;pointer-events:none;overflow:hidden;border:1px solid var(--edge);background:var(--panel)}   /* the picture flying up to the shelf */
 .flyer canvas{width:100%;height:100%;display:block}
@@ -106,3 +105,17 @@ button:focus-visible,.w:focus-visible{outline:2px dashed var(--blood);outline-of
 @media (prefers-reduced-motion:reduce){.wob{filter:url(#wobStill)}.panel.flash,.lines.enter{animation:none}}
 /* make the HTML "hidden" attribute always win */
 [hidden]{display:none!important}
+
+/* ---------- Tutorial pointers ----------
+   .tip is a small box with an arrow. The JavaScript sets its position and --ax / --ay (where the arrow sits),
+   and data-side says which edge the arrow is on: "top" (arrow points up), "right" (arrow points right). */
+.tip{position:fixed;left:0;top:0;z-index:50;max-width:250px;padding:10px 14px;background:var(--panel);color:var(--lit);border:1px solid var(--blood);border-radius:3px;
+  font:italic 15px/1.35 var(--ui);box-shadow:0 6px 22px rgba(0,0,0,.55);pointer-events:none;opacity:0;visibility:hidden;transition:opacity .4s,visibility .4s}
+.tip.show{opacity:1;visibility:visible}
+.tip::before{content:"";position:absolute;width:11px;height:11px;background:var(--panel);border:solid var(--blood);transform:rotate(45deg)}
+.tip[data-side="top"]::before{left:var(--ax,20px);top:-7px;margin-left:-6px;border-width:1px 0 0 1px}
+.tip[data-side="right"]::before{top:var(--ay,20px);right:-7px;margin-top:-6px;border-width:1px 1px 0 0}
+@media (prefers-reduced-motion:no-preference){
+  .tip.show{animation:tipbob 1.6s ease-in-out infinite}
+  @keyframes tipbob{50%{margin-top:5px}}
+}

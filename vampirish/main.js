@@ -15,7 +15,7 @@
 const PANELS = [
   // ----- panels 1-6: your drawn animations (the second line appears after the drag) -----
   { t:['In one night, one prick, one bite'],     key:'bite', rest:['My vitality and my fate, with mortality and a taste'], anim:'blood' },
-  { t:['Of death were gone like virgin glee'],   key:'death', rest:['Like eyes of youth lose purity'],                      anim:'blink' },
+  { t:['Of death were gone like virgin glee'],   key:'virgin', rest:['Like eyes of youth lose purity'],                      anim:'blink' },
   { t:['You held me as my skin grew pale'],      key:'held', rest:['I held my neck where teeth impaled'],                  anim:'heldneck' },
   { t:['And touched your lips, which drew the blood'], key:'lips', rest:['Your act of service, act of love'], anim:'service' },
 
@@ -253,7 +253,7 @@ function drawPanel(c, size, i, t, mode) {
 // ---------- 1. Setup ----------
 const $ = s => document.querySelector(s);                  // shortcut: find one element
 const norm = s => s.toLowerCase().replace(/[^a-z]/g, '');  // "Night," -> "night", so punctuation/caps don't matter
-const stage = $('#stage'), panel = $('#panel'), cv = $('#cv'), lines = $('#lines'), note = $('#note');
+const stage = $('#stage'), panel = $('#panel'), cv = $('#cv'), lines = $('#lines');
 const shelf = $('#shelf'), cnt = $('#cnt'), again = $('#again'), bg = $('#bg'), fx = $('#fx');
 const sc = cv.getContext('2d');                            // the main panel's drawing surface
 let cur = 0,            // which panel the reader is on (0 = first)
@@ -264,6 +264,27 @@ let cur = 0,            // which panel the reader is on (0 = first)
     doneN = 0;          // how many panels are finished
 const tf = (x, y, s = 1.06) => `translate(${x}px,${y}px) scale(${s})`;   // CSS move + scale, used for the dragged word
 
+// ---------- Tutorial pointers ----------
+// Two little boxes (in the HTML) that point at things: the first keyword, and later the first shelf slot.
+// Each one shows once. tutDone remembers which have been used.
+const tipDrag = $('#tipDrag'), tipShelf = $('#tipShelf');
+const tutDone = { drag: false, shelf: false };
+const setTip = (el, on) => el.classList.toggle('show', on);
+// Keep a visible box next to its target (called every frame, so it follows the target as things slide or the window resizes).
+function placeTip(el, target, prefer) {
+  if (!el.classList.contains('show') || !target) return;
+  const r = target.getBoundingClientRect(), W = innerWidth, gap = 14, bw = el.offsetWidth, bh = el.offsetHeight;
+  if (prefer === 'left' && r.left - gap - bw > 8) {                       // room to the left: box beside the target, arrow pointing right
+    el.dataset.side = 'right';
+    el.style.left = (r.left - gap - bw) + 'px'; el.style.top = (r.top + r.height / 2 - 20) + 'px'; el.style.setProperty('--ay', '20px');
+  } else {                                                                // otherwise below the target, arrow pointing up at it
+    el.dataset.side = 'top';
+    const x = Math.max(8, Math.min(W - bw - 8, r.left + r.width / 2 - bw / 2));
+    el.style.left = x + 'px'; el.style.top = (r.bottom + gap) + 'px'; el.style.setProperty('--ax', (r.left + r.width / 2 - x) + 'px');
+  }
+}
+const keyWordEl = () => [...lines.querySelectorAll('.w')].find(x => norm(x.textContent) === norm(PANELS[cur].key));
+
 // Build the shelf: one button per panel. Each starts empty and disabled.
 // Clicking a filled one sends its words out (see section 5).
 const slots = [];
@@ -271,7 +292,7 @@ for (let i = 0; i < N; i++) {
   const b = document.createElement('button');
   b.className = 'slot'; b.disabled = true; b.setAttribute('aria-label', 'Panel ' + (i + 1));
   b.innerHTML = '<span class="n">' + (i + 1) + '</span><canvas width="160" height="160"></canvas>';
-  b.addEventListener('click', () => exude(i, b));
+  b.addEventListener('click', () => { tutDone.shelf = true; setTip(tipShelf, false); exude(i, b); });
   shelf.append(b);
   const k = b.querySelector('canvas');
   // on = finished? k = which frame is currently drawn there (-1 = none yet)
@@ -294,8 +315,29 @@ function loadPanel(i) {
   });
   lines.className = 'lines wob enter';                    // 'wob' = the jiggle, 'enter' = slide-in
   setTimeout(() => lines.classList.remove('enter'), 700);
-  note.style.opacity = doneN < 3 ? 1 : 0;                 // the "drag the word..." hint only shows for the first few panels
+  fitLines();
+  if (i === 0 && !tutDone.drag) setTip(tipDrag, true);   // tutorial: point at the keyword on the very first panel
 }
+
+
+// Shrink the poem's font so every line (including the one revealed after the drag) fits on one row, never wrapping.
+// A hidden copy of each line is measured at the normal size; if the widest is too wide, the font size is scaled down to fit.
+function fitLines() {
+  if (mode === 'over') return;
+  lines.style.fontSize = '';
+  const P = PANELS[cur], avail = lines.clientWidth;
+  if (!P || !avail) return;
+  const probe = lines.cloneNode(false); probe.removeAttribute('id'); probe.className = 'lines';
+  Object.assign(probe.style, { position: 'absolute', visibility: 'hidden', pointerEvents: 'none', width: 'max-content', left: '0', top: '0', animation: 'none' });
+  const add = (txt, cls) => { const d = document.createElement('div'); d.className = 'line ' + cls; d.textContent = txt; probe.append(d); };
+  P.t.forEach(txt => add(txt, '')); (P.rest || []).forEach(txt => add(txt, 'rest'));
+  lines.parentNode.append(probe);
+  const widest = probe.scrollWidth, base = parseFloat(getComputedStyle(lines).fontSize);
+  probe.remove();
+  if (widest > avail) lines.style.fontSize = Math.max(10, base * avail / widest * .99) + 'px';
+}
+addEventListener('resize', fitLines);
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitLines);   // measure again once the typewriter font has loaded
 
 // ---------- 3. Dragging a word ----------
 // Pressing on a word: hide the original and make a floating copy ("ghost") that follows the pointer.
@@ -371,7 +413,7 @@ function success(d) {
     });
     lines.append(ln);
   });
-  note.style.opacity = 0;
+  tutDone.drag = true; setTip(tipDrag, false);            // the first drop is done: the drag pointer never comes back
   panel.classList.remove('flash'); void panel.offsetWidth; panel.classList.add('flash');   // white ripple around the picture (the "void" line restarts the CSS animation)
   // The ghost word shrinks into the middle of the picture and disappears
   if (d.g) {
@@ -397,7 +439,7 @@ function toShelf() {
   document.body.append(fl);
   fl.animate([{ transform: 'translate(0,0) scale(1)' }, { transform: `translate(${sr.left - pr.left}px,${sr.top - pr.top}px) scale(${sr.width / pr.width})` }],
     { duration: 850, easing: 'cubic-bezier(.65,0,.25,1)', fill: 'forwards' })
-    .onfinish = () => { slots[i].on = true; slots[i].k = -1; slots[i].b.classList.add('filled'); slots[i].b.disabled = false; fl.remove(); };   // when it lands, the slot becomes live
+    .onfinish = () => { slots[i].on = true; slots[i].k = -1; slots[i].b.classList.add('filled'); slots[i].b.disabled = false; fl.remove(); if (i === 0 && !tutDone.shelf) setTip(tipShelf, true); };   // when it lands, the slot becomes live
   doneN++; cnt.textContent = doneN;
   if (i < N - 1) loadPanel(i + 1); else finale();
 }
@@ -405,13 +447,13 @@ function toShelf() {
 // After the last panel: show a closing message and the "Begin again" button.
 function finale() {
   mode = 'over'; stage.classList.add('over');
-  lines.className = 'lines done'; lines.textContent = 'Every panel is drawn. Click one to pull its lines out.';
-  note.style.opacity = 0; again.hidden = false;
+  lines.style.fontSize = ''; lines.className = 'lines done'; lines.textContent = 'Every panel is drawn. Click one to pull its lines out.';
+  again.hidden = false;
 }
 
 // "Begin again": clear the floating words and the shelf, and go back to panel 1.
 again.addEventListener('click', () => {
-  fadeBg(); doneN = 0; cnt.textContent = 0; again.hidden = true; stage.classList.remove('over');
+  fadeBg(); setTip(tipDrag, false); setTip(tipShelf, false); doneN = 0; cnt.textContent = 0; again.hidden = true; stage.classList.remove('over');
   slots.forEach(s => { s.on = false; s.b.classList.remove('filled'); s.b.disabled = true; });
   loadPanel(0);
 });
@@ -424,7 +466,7 @@ again.addEventListener('click', () => {
    Each click creates a "group" (all the words of one panel). A group goes through three phases:
      'in'    each word flies from the shelf slot to its place in the line, one after another
      'hold'  the finished line sits together, bright, for 1.7 s
-     'drift' the words move behind the page, dim, and wander, bouncing off walls and each other */
+     'drift' the other words fade away; the keyword moves behind the page, dims, and wanders, bouncing off walls and each other */
 const groups = new Map();            // panel number -> its group of words
 const bodies = [];                   // every word that is currently drifting (the ones that collide)
 const HOLD = 1.7, DUR = 0.95, STAG = 0.15;   // hold time, each word's flight time, delay between words (seconds)
@@ -466,7 +508,9 @@ function exude(i, slotEl) {
       el.className = 'fw in wob'; el.textContent = wd; el.style.opacity = 0;
       fx.append(el);
       // Each word's "body": position (x,y), target spot (tx,ty), velocity (vx,vy), size (w,h), hitbox half-sizes (hw,hh), speed (s0), tilt (rot)
-      const b = { el, g: G, x: ox, y: oy, tx: 0, ty: 0, vx: 0, vy: 0, w: 0, h: 0, hw: 0, hh: 0, s0: 0, rot: 0, rt: 0, t1: 0, idx: G.all.length, ph: 'in', ph0: Math.random() * TAU };
+      const isKey = !G.hasKey && norm(wd) === norm(PANELS[i].key);   // the keyword (first match only)
+      if (isKey) G.hasKey = true;
+      const b = { el, isKey, g: G, x: ox, y: oy, tx: 0, ty: 0, vx: 0, vy: 0, w: 0, h: 0, hw: 0, hh: 0, s0: 0, rot: 0, rt: 0, t1: 0, idx: G.all.length, ph: 'in', ph0: Math.random() * TAU };
       G.all.push(b); return b;
     });
     G.rows.push(row);
@@ -494,10 +538,15 @@ function exude(i, slotEl) {
   groups.set(i, G);
 }
 
-// The held line lets go: move the words behind the page, dim them, and give each a push away from the line's centre.
+// The held line lets go: the non-keywords fade away; the keyword moves behind the page, dims, and gets a push away from the line's centre.
 function toDrift(G, now) {
   G.phase = 'drift';
-  G.all.forEach(b => bg.append(b.el));                // move behind the page
+  // Only the keyword stays: every other word of the two lines fades out where it is and is removed
+  if (G.all.some(b => b.isKey)) {
+    G.all.filter(b => !b.isKey).forEach(b => { b.ph = 'gone'; b.el.classList.add('gone'); setTimeout(() => b.el.remove(), 1300); });
+    G.all = G.all.filter(b => b.isKey);
+  }
+  G.all.forEach(b => bg.append(b.el));                // move the keyword behind the page
   void bg.offsetWidth;                                // so the dimming below animates
   G.all.forEach(b => {
     b.el.classList.add('dim');
@@ -609,6 +658,7 @@ function stepWords(now, dt) {
 // The pictures only change a few times a second (4 fps), so a canvas is redrawn only when its frame number changes.
 let mainKey = '', lastNw = performance.now() / 1000;   // mainKey remembers "panel:frame" last drawn on the main panel
 function tick(ms) {
+  placeTip(tipDrag, keyWordEl(), 'below'); placeTip(tipShelf, slots[0].b, 'left');   // keep the tutorial pointers on their targets
   const nw = performance.now() / 1000; stepWords(nw, Math.min(.05, Math.max(0, nw - lastNw))); lastNw = nw;   // dt is capped so a long pause doesn't make words jump
   const t = ms / 1000;
   if (!document.hidden) {                                // don't draw while the tab is hidden
